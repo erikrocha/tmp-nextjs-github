@@ -5,10 +5,22 @@ import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import type { RouteOption } from '@/lib/types'
 
+interface BusRouteData {
+  bus: { id: number; code: string; name: string; color: string }
+  routes: {
+    id: number
+    name: string
+    direction: string
+    geometry: { geometry: GeoJSON.LineString; distance_meters: number } | null
+    stops: { id: number; name: string; location: GeoJSON.Point; sequence: number; arrival_time_minutes: number }[]
+  }[]
+}
+
 interface MapProps {
   origin: { lat: number; lng: number } | null
   destination: { lat: number; lng: number } | null
   routes: RouteOption[]
+  busRouteData: BusRouteData | null
   selecting: 'origin' | 'destination' | null
   onSelectOrigin: (pos: { lat: number; lng: number }) => void
   onSelectDestination: (pos: { lat: number; lng: number }) => void
@@ -21,6 +33,7 @@ export default function Map({
   origin,
   destination,
   routes,
+  busRouteData,
   selecting,
   onSelectOrigin,
   onSelectDestination,
@@ -28,7 +41,8 @@ export default function Map({
   const containerRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<L.Map | null>(null)
   const markersRef = useRef<L.LayerGroup>(null!)
-  const routesRef = useRef<L.LayerGroup>(null!)
+  const searchRoutesRef = useRef<L.LayerGroup>(null!)
+  const busRoutesRef = useRef<L.LayerGroup>(null!)
 
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return
@@ -46,7 +60,8 @@ export default function Map({
 
     mapRef.current = map
     markersRef.current = L.layerGroup().addTo(map)
-    routesRef.current = L.layerGroup().addTo(map)
+    searchRoutesRef.current = L.layerGroup().addTo(map)
+    busRoutesRef.current = L.layerGroup().addTo(map)
 
     return () => {
       map.remove()
@@ -98,11 +113,15 @@ export default function Map({
   }, [origin, destination])
 
   useEffect(() => {
-    const group = routesRef.current
+    const group = searchRoutesRef.current
     if (!group) return
     group.clearLayers()
 
     if (!routes.length) return
+
+    const bounds = L.latLngBounds([])
+    if (origin) bounds.extend([origin.lat, origin.lng])
+    if (destination) bounds.extend([destination.lat, destination.lng])
 
     routes.forEach((option) => {
       option.segments.forEach((segment) => {
@@ -110,6 +129,8 @@ export default function Map({
           (c) => [c[1], c[0]] as [number, number]
         )
         if (coords.length < 2) return
+
+        coords.forEach(c => bounds.extend(c))
 
         if (segment.type === 'walk') {
           L.polyline(coords, {
@@ -140,22 +161,63 @@ export default function Map({
       })
     })
 
-    const bounds = L.latLngBounds([])
-    if (origin) bounds.extend([origin.lat, origin.lng])
-    if (destination) bounds.extend([destination.lat, destination.lng])
-
-    routes.forEach((option) => {
-      option.segments.forEach((segment) => {
-        segment.geometry.coordinates.forEach((c) => {
-          bounds.extend([c[1], c[0]])
-        })
-      })
-    })
-
     if (bounds.isValid()) {
       mapRef.current?.fitBounds(bounds, { padding: [50, 50], maxZoom: 15 })
     }
   }, [routes, origin, destination])
+
+  useEffect(() => {
+    const group = busRoutesRef.current
+    if (!group) return
+    group.clearLayers()
+
+    if (!busRouteData) return
+
+    const bounds = L.latLngBounds([])
+
+    busRouteData.routes.forEach((route) => {
+      if (!route.geometry) return
+
+      const coords = route.geometry.geometry.coordinates.map(
+        (c) => [c[1], c[0]] as [number, number]
+      )
+      if (coords.length < 2) return
+
+      coords.forEach(c => bounds.extend(c))
+
+      L.polyline(coords, {
+        color: busRouteData.bus.color,
+        weight: 6,
+        opacity: 0.85,
+      }).addTo(group)
+
+      route.stops.forEach((s) => {
+        const sc = s.location.coordinates
+        bounds.extend([sc[1], sc[0]])
+
+        L.circleMarker([sc[1], sc[0]], {
+          radius: 6,
+          color: '#fff',
+          weight: 3,
+          fillColor: busRouteData.bus.color,
+          fillOpacity: 1,
+        }).addTo(group)
+
+        L.tooltip({
+          permanent: false,
+          direction: 'top',
+          offset: [0, -8],
+        })
+          .setContent(
+            `<div style="font-size:12px;font-weight:600">${s.name}</div>`
+          )
+      })
+    })
+
+    if (bounds.isValid()) {
+      mapRef.current?.fitBounds(bounds, { padding: [50, 50], maxZoom: 14 })
+    }
+  }, [busRouteData])
 
   return (
     <div

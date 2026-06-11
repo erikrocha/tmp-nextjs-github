@@ -4,6 +4,7 @@ import { useState, useCallback } from 'react'
 import dynamic from 'next/dynamic'
 import RouteSelector from '@/components/RouteSelector'
 import RouteResult from '@/components/RouteResult'
+import BusList from '@/components/BusList'
 import type { RouteOption } from '@/lib/types'
 
 const Map = dynamic(() => import('@/components/Map'), { ssr: false })
@@ -15,6 +16,17 @@ export default function Home() {
   const [routes, setRoutes] = useState<RouteOption[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [selectedBusId, setSelectedBusId] = useState<number | null>(null)
+  const [busRouteData, setBusRouteData] = useState<{
+    bus: { id: number; code: string; name: string; color: string }
+    routes: {
+      id: number
+      name: string
+      direction: string
+      geometry: { geometry: GeoJSON.LineString; distance_meters: number } | null
+      stops: { id: number; name: string; location: GeoJSON.Point; sequence: number; arrival_time_minutes: number }[]
+    }[]
+  } | null>(null)
 
   const handleSearch = useCallback(async () => {
     if (!origin || !destination) return
@@ -53,13 +65,21 @@ export default function Home() {
           onSearch={handleSearch}
           loading={loading}
         />
-        <RouteResult routes={routes} error={error} loading={loading} />
+        <div className="flex-1 overflow-y-auto">
+          <RouteResult routes={routes} error={error} loading={loading} />
+          <BusList
+            selectedBusId={selectedBusId}
+            onSelectBus={setSelectedBusId}
+            onBusData={setBusRouteData}
+          />
+        </div>
       </div>
       <div className="flex-1 relative">
         <Map
           origin={origin}
           destination={destination}
           routes={routes}
+          busRouteData={busRouteData}
           selecting={selecting}
           onSelectOrigin={setOrigin}
           onSelectDestination={setDestination}

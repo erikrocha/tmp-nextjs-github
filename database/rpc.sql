@@ -43,18 +43,18 @@ AS $$
 $$;
 
 -- 3. Get LINESTRING geometry for a route
-CREATE OR REPLACE FUNCTION get_route_geometry(route_id int)
+CREATE OR REPLACE FUNCTION get_route_geometry(p_route_id int)
 RETURNS TABLE(geometry jsonb, distance_meters float8)
 LANGUAGE sql STABLE
 AS $$
   SELECT ST_AsGeoJSON(rg.geometry, 6)::jsonb AS geometry, rg.distance_meters
   FROM route_geometry rg
-  WHERE rg.route_id = route_id
+  WHERE rg.route_id = p_route_id
   LIMIT 1;
 $$;
 
 -- 4. Get all stops along a route with sequence and times
-CREATE OR REPLACE FUNCTION get_route_stops(route_id int)
+CREATE OR REPLACE FUNCTION get_route_stops(p_route_id int)
 RETURNS TABLE(id int, name varchar, city_id int, location jsonb, sequence int, arrival_time_minutes int)
 LANGUAGE sql STABLE
 AS $$
@@ -63,7 +63,7 @@ AS $$
          rs.sequence, rs.arrival_time_minutes
   FROM route_stops rs
   JOIN stops s ON s.id = rs.stop_id
-  WHERE rs.route_id = route_id
+  WHERE rs.route_id = p_route_id
   ORDER BY rs.sequence;
 $$;
 

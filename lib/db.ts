@@ -91,7 +91,7 @@ export async function getRoutesThroughStops(stopIds: number[]): Promise<RouteThr
 
 export async function getRouteGeometry(routeId: number): Promise<RouteGeometryRow | null> {
   const { data, error } = await getSupabase().rpc('get_route_geometry', {
-    route_id: routeId,
+    p_route_id: routeId,
   })
   if (error) throw error
   return (data && data[0]) ?? null
@@ -99,7 +99,7 @@ export async function getRouteGeometry(routeId: number): Promise<RouteGeometryRo
 
 export async function getRouteStops(routeId: number): Promise<RouteStop[]> {
   const { data, error } = await getSupabase().rpc('get_route_stops', {
-    route_id: routeId,
+    p_route_id: routeId,
   })
   if (error) throw error
   return (data ?? []) as RouteStop[]
@@ -128,6 +128,42 @@ export async function getRouteDetails(routeId: number): Promise<RouteDetail | nu
   })
   if (error) throw error
   return (data && data[0]) ?? null
+}
+
+export async function getAllBuses() {
+  const { data, error } = await getSupabase()
+    .from('buses')
+    .select('id, code, name, color, city_id, created_at')
+    .order('code')
+  if (error) throw error
+  return data ?? []
+}
+
+export async function getBusWithRoutes(busId: number) {
+  const { data: bus, error: busError } = await getSupabase()
+    .from('buses')
+    .select('id, code, name, color, city_id')
+    .eq('id', busId)
+    .single()
+  if (busError) throw busError
+
+  const { data: routes, error: routesError } = await getSupabase()
+    .from('routes')
+    .select('id, name, direction')
+    .eq('bus_id', busId)
+  if (routesError) throw routesError
+
+  const routesWithData = await Promise.all(
+    (routes ?? []).map(async (route) => {
+      const [geometry, stops] = await Promise.all([
+        getRouteGeometry(route.id),
+        getRouteStops(route.id),
+      ])
+      return { ...route, geometry, stops }
+    })
+  )
+
+  return { bus, routes: routesWithData }
 }
 
 export async function getSchedulesByRoute(routeId: number, dayType: string): Promise<ScheduleRow[]> {
